@@ -20,7 +20,86 @@ const API_BASE = window.location.hostname === '127.0.0.1' ||
                  window.location.hostname === 'localhost'
     ? 'http://127.0.0.1:8000'
     : 'https://promptcraft-api-m34o.onrender.com';
-    
+
+
+// =========================================
+// PROMPTCRAFT — NOTIFICATION SYSTEM
+// =========================================
+
+function showNotification(message, type = 'info', title = '') {
+
+    // Create notification container if it doesn't exist
+    let container = document.getElementById('notification-container');
+
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'notification-container';
+        container.setAttribute('aria-live', 'polite');
+        container.setAttribute('aria-atomic', 'false');
+        document.body.appendChild(container);
+    }
+
+    const settings = {
+        success: { icon: '✓', title: 'Success' },
+        error: { icon: '✕', title: 'Error' },
+        warning: { icon: '⚠', title: 'Warning' },
+        info: { icon: 'ℹ', title: 'Information' }
+    };
+
+    const config = settings[type] || settings.info;
+
+    // Create notification
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+
+    const icon = document.createElement('span');
+    icon.className = 'notification-icon';
+    icon.textContent = config.icon;
+
+    const content = document.createElement('div');
+    content.className = 'notification-content';
+
+    const heading = document.createElement('div');
+    heading.className = 'notification-title';
+    heading.textContent = title || config.title;
+
+    const description = document.createElement('div');
+    description.className = 'notification-message';
+    description.textContent = message;
+
+    content.append(heading, description);
+
+    const closeButton = document.createElement('button');
+    closeButton.className = 'notification-close';
+    closeButton.type = 'button';
+    closeButton.textContent = '×';
+    closeButton.setAttribute('aria-label', 'Close notification');
+
+    notification.append(icon, content, closeButton);
+    container.appendChild(notification);
+
+    // Remove notification
+    function removeNotification() {
+        if (!notification.isConnected) return;
+
+        notification.classList.add('removing');
+
+        notification.addEventListener('animationend', () => {
+            notification.remove();
+        }, { once: true });
+    }
+
+    closeButton.addEventListener('click', removeNotification);
+
+    // Automatically dismiss after 5 seconds
+    const timeout = setTimeout(removeNotification, 5000);
+
+    closeButton.addEventListener('click', () => {
+        clearTimeout(timeout);
+    });
+}
+
+
 function getAIConfig() {
   return {
     provider: providerSelect.value,
@@ -29,17 +108,26 @@ function getAIConfig() {
   };
 }
 
+
 function validateAIConfig() {
   const config = getAIConfig();
 
   if (!config.api_key) {
-    alert('Please enter your API key.');
+    showNotification(
+      'Please enter your API key before continuing.',
+      'warning',
+      'API Key Required'
+    );
     apiKeyInput.focus();
     return false;
   }
 
   if (!config.model) {
-    alert('Please enter your model ID.');
+    showNotification(
+      'Please enter your model ID.',
+      'warning',
+      'Model ID Required'
+    );
     modelSelect.focus();
     return false;
   }
@@ -64,6 +152,7 @@ toggleApiKeyBtn.addEventListener('click', () => {
   toggleApiKeyBtn.textContent = isHidden ? '🙈' : '👁️';
 });
 
+
 testConnectionBtn.addEventListener('click', async () => {
   if (!validateAIConfig()) return;
 
@@ -83,15 +172,28 @@ testConnectionBtn.addEventListener('click', async () => {
     connectionStatus.textContent = data.message;
     connectionStatus.style.color = '#22c55e';
 
+    showNotification(
+      data.message || 'Your AI provider is connected successfully.',
+      'success',
+      'Connection Successful'
+    );
+
   } catch (err) {
     connectionStatus.textContent = err.message;
     connectionStatus.style.color = '#ef4444';
+
+    showNotification(
+      err.message || 'Unable to connect to your AI provider.',
+      'error',
+      'Connection Failed'
+    );
 
   } finally {
     testConnectionBtn.disabled = false;
     testConnectionBtn.textContent = 'Test Connection';
   }
 });
+
 
 
 // =========================================
@@ -102,7 +204,7 @@ testConnectionBtn.addEventListener('click', async () => {
     const themeToggle = document.getElementById('theme-toggle');
 
     // Load saved theme
-    const savedTheme = localStorage.getItem('theme') || 'dark';
+    const savedTheme = localStorage.getItem('theme') || 'light';
 
     document.documentElement.setAttribute('data-theme', savedTheme);
 
@@ -190,27 +292,105 @@ function saveToHistory(
   renderHistory();
 }
 
+function saveQuickToHistory(original, optimized) {
+    const history = JSON.parse(
+        localStorage.getItem('prompt_history') || '[]'
+    );
+
+    history.unshift({
+        id: Date.now(),
+        type: 'quick',
+        original: original.slice(0, 120),
+
+        quick: {
+            original,
+            optimized
+        },
+
+        provider: 'Quick Optimize',
+        model: 'AI',
+        date: new Date().toLocaleString()
+    });
+
+    localStorage.setItem(
+        'prompt_history',
+        JSON.stringify(history.slice(0, 20))
+    );
+
+    renderHistory();
+}
 
 
 
 function renderHistory() {
-  const history = JSON.parse(localStorage.getItem('prompt_history') || '[]');
-  historyList.innerHTML = history.length
-    ? history.map(item => `
-        <div class="history-item" data-id="${item.id}">
-          <div>${item.original}${item.original.length >= 120 ? '…' : ''}</div>
-          <div class="meta">${item.provider || 'AI'} · ${item.model} · ${item.date}</div>
-        </div>
-      `).join('')
-    : '<p style="color:var(--text-muted);font-size:0.9rem">No history yet</p>';
+  const history = JSON.parse(
+    localStorage.getItem('prompt_history') || '[]'
+  );
 
-  document.querySelectorAll('.history-item').forEach(el => {
-    el.addEventListener('click', () => {
-      const item = history.find(h => h.id == el.dataset.id);
-      if (item) loadResult(item.full);
-    });
+  historyList.replaceChildren();
+
+  if (!history.length) {
+    const emptyMessage = document.createElement('p');
+    emptyMessage.style.color = 'var(--text-muted)';
+    emptyMessage.style.fontSize = '0.9rem';
+    emptyMessage.textContent = 'No history yet';
+
+    historyList.appendChild(emptyMessage);
+    return;
+  }
+
+  history.forEach(item => {
+    const historyItem = document.createElement('div');
+    historyItem.className = 'history-item';
+
+    const promptText = document.createElement('div');
+    const original = String(item.original || '');
+
+    promptText.textContent =
+      original + (original.length >= 120 ? '…' : '');
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+
+    meta.textContent =
+      `${item.provider || 'AI'} · ${item.model || ''} · ${item.date || ''}`;
+
+    historyItem.append(promptText, meta);
+
+  historyItem.addEventListener('click', () => {
+
+    // Restore Quick Optimize history
+    if (item.type === 'quick' && item.quick) {
+
+        document.getElementById('quick-mode-btn')?.click();
+
+        const quickInput = document.getElementById('quick-prompt-input');
+        const quickOutput = document.getElementById('quick-output');
+        const quickResult = document.getElementById('quick-result');
+
+        quickInput.value = item.quick.original;
+        quickOutput.textContent = item.quick.optimized;
+
+        document.getElementById('quick-token-count').textContent =
+            `~${estimateTokens(item.quick.original)} tokens`;
+
+        document.getElementById('quick-result-tokens').textContent =
+            `~${estimateTokens(item.quick.optimized)} tokens`;
+
+        quickResult.hidden = false;
+
+    } else if (item.full) {
+
+        // Restore Advanced Optimizer history
+        loadResult(item.full);
+
+    }
+});
+
+    historyList.appendChild(historyItem);
   });
 }
+
 
 
 function loadResult({
@@ -346,10 +526,16 @@ async function generateAnswer(improvedPrompt) {
 }
 
 
+
 async function optimize() {
   const original = promptInput.value.trim();
 
   if (!original) {
+    showNotification(
+      'Enter a prompt before starting optimization.',
+      'warning',
+      'Prompt Required'
+    );
     promptInput.focus();
     return;
   }
@@ -371,21 +557,21 @@ async function optimize() {
   try {
     // STEP 1: Optimize the original prompt using three strategies
 
-   const [zeroResult, fewResult, reasoningResult] = await Promise.all([
-  callBackend('zero-shot', original),
-  callBackend('few-shot', original),
-  callBackend('reasoning-guided', original)
-]);
+    const [zeroResult, fewResult, reasoningResult] = await Promise.all([
+      callBackend('zero-shot', original),
+      callBackend('few-shot', original),
+      callBackend('reasoning-guided', original)
+    ]);
 
-const zero = zeroResult.prompt;
-const few = fewResult.prompt;
-const reasoning = reasoningResult.prompt; 
+    const zero = zeroResult.prompt;
+    const few = fewResult.prompt;
+    const reasoning = reasoningResult.prompt;
 
-// Display AI-generated improvement explanations
+    // Display AI-generated improvement explanations
 
-renderImprovements('zero-improvements', zeroResult.improvements);
-renderImprovements('few-improvements', fewResult.improvements);
-renderImprovements('cot-improvements', reasoningResult.improvements);
+    renderImprovements('zero-improvements', zeroResult.improvements);
+    renderImprovements('few-improvements', fewResult.improvements);
+    renderImprovements('cot-improvements', reasoningResult.improvements);
 
     // STEP 2: Display original and optimized prompts
 
@@ -441,18 +627,28 @@ renderImprovements('cot-improvements', reasoningResult.improvements);
     });
 
     saveToHistory(
-  original,
-  zero,
-  few,
-  reasoning,
-  best,
-  zeroResult.improvements,
-  fewResult.improvements,
-  reasoningResult.improvements
-);
+      original,
+      zero,
+      few,
+      reasoning,
+      best,
+      zeroResult.improvements,
+      fewResult.improvements,
+      reasoningResult.improvements
+    );
+
+    showNotification(
+      'Your prompt has been optimized successfully.',
+      'success',
+      'Optimization Complete'
+    );
 
   } catch (err) {
-    alert(err.message || 'Something went wrong. Is the backend running?');
+    showNotification(
+      err.message || 'Something went wrong. Is the backend running?',
+      'error',
+      'Optimization Failed'
+    );
 
   } finally {
     optimizeBtn.disabled = false;
@@ -484,6 +680,7 @@ renderImprovements('cot-improvements', []);
 });
 
 
+
 copyAllBtn.addEventListener('click', async () => {
   const text = `
 ORIGINAL PROMPT
@@ -502,14 +699,30 @@ FINAL BEST PROMPT
 ${document.getElementById('best-output').textContent}
   `.trim();
 
-  await navigator.clipboard.writeText(text);
+  try {
+    await navigator.clipboard.writeText(text);
 
-  copyAllBtn.textContent = 'Copied!';
+    copyAllBtn.textContent = 'Copied!';
 
-  setTimeout(() => {
-    copyAllBtn.textContent = 'Copy All Prompts';
-  }, 1500);
+    showNotification(
+      'All optimized prompts have been copied to your clipboard.',
+      'success',
+      'Copied Successfully'
+    );
+
+    setTimeout(() => {
+      copyAllBtn.textContent = 'Copy All Prompts';
+    }, 1500);
+
+  } catch (err) {
+    showNotification(
+      'Unable to copy prompts. Please check your browser permissions.',
+      'error',
+      'Copy Failed'
+    );
+  }
 });
+
 
 historyToggle.addEventListener('click', () => {
   historyPanel.hidden = !historyPanel.hidden;
@@ -523,19 +736,40 @@ clearHistoryBtn.addEventListener('click', () => {
   }
 });
 
+
 document.querySelectorAll('.copy-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
     const text = document.getElementById(btn.dataset.target).textContent;
-    await navigator.clipboard.writeText(text);
-    const original = btn.textContent;
-    btn.textContent = 'Copied!';
-    btn.classList.add('copied');
-    setTimeout(() => {
-      btn.textContent = original;
-      btn.classList.remove('copied');
-    }, 1500);
+
+    try {
+      await navigator.clipboard.writeText(text);
+
+      const original = btn.textContent;
+
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+
+      showNotification(
+        'Prompt copied to your clipboard.',
+        'success',
+        'Copied Successfully'
+      );
+
+      setTimeout(() => {
+        btn.textContent = original;
+        btn.classList.remove('copied');
+      }, 1500);
+
+    } catch (err) {
+      showNotification(
+        'Unable to copy this prompt. Please check your browser permissions.',
+        'error',
+        'Copy Failed'
+      );
+    }
   });
 });
+
 
 updateOriginalTokens();
 renderHistory();
@@ -655,16 +889,26 @@ renderHistory();
 
         const prompt = quickInput.value.trim();
 
-        if (!prompt) {
-            alert("Please enter a prompt to optimize.");
-            quickInput.focus();
-            return;
-        }
+ 
+if (!prompt) {
+    showNotification(
+        "Enter a prompt before starting optimization.",
+        "warning",
+        "Prompt Required"
+    );
+    quickInput.focus();
+    return;
+}
 
-        if (prompt.length > 5000) {
-            alert("Your prompt is too long. Maximum length is 5,000 characters.");
-            return;
-        }
+if (prompt.length > 5000) {
+    showNotification(
+        "Your prompt exceeds the 5,000 character limit.",
+        "warning",
+        "Prompt Too Long"
+    );
+    return;
+}
+
 
         // Loading state.
         quickButton.disabled = true;
@@ -703,6 +947,17 @@ renderHistory();
 
             quickResultTokens.textContent = `~${resultTokens} tokens`;
 
+            // Save successful optimization to history.
+saveQuickToHistory(prompt, data.optimized_prompt);
+
+
+showNotification(
+    "Your prompt has been optimized successfully.",
+    "success",
+    "Optimization Complete"
+);
+
+
             // Reveal result.
             quickResult.hidden = false;
 
@@ -716,7 +971,13 @@ renderHistory();
 
             console.error("Quick Optimize Error:", error);
 
-            alert(error.message || "Something went wrong. Please try again.");
+            
+showNotification(
+    error.message || "Something went wrong. Please try again.",
+    "error",
+    "Optimization Failed"
+);
+
 
         } finally {
 
@@ -742,7 +1003,13 @@ renderHistory();
 
             await navigator.clipboard.writeText(optimizedPrompt);
 
-            quickCopyButton.textContent = "Copied!";
+          
+
+showNotification(
+    "Your optimized prompt has been copied to your clipboard.",
+    "success",
+    "Copied Successfully"
+);
 
             setTimeout(() => {
                 quickCopyButton.textContent = "Copy Prompt";
@@ -751,7 +1018,11 @@ renderHistory();
         } catch (error) {
 
             console.error("Copy Error:", error);
-            alert("Unable to copy the prompt. Please copy it manually.");
+            showNotification(
+    "Unable to copy the prompt. Please copy it manually.",
+    "error",
+    "Copy Failed"
+);
 
         }
 
@@ -769,7 +1040,14 @@ renderHistory();
 
     if (!toggleButton || !appShell) return;
 
-    toggleButton.addEventListener("click", () => {
+// Start with the sidebar collapsed
+appShell.classList.add("sidebar-hidden");
+
+toggleButton.setAttribute("aria-expanded", "false");
+toggleButton.setAttribute("aria-label", "Show Sidebar");
+toggleButton.title = "Show Sidebar";
+
+toggleButton.addEventListener("click", () => {
 
         const isHidden = appShell.classList.toggle("sidebar-hidden");
 

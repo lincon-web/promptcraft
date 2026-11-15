@@ -2292,3 +2292,111 @@ html[data-theme="light"] .result-original pre {
         text-align: center;
     }
 }
+
+
+/* =====================================
+   PROMPTCRAFT — PREMIUM NOTIFICATIONS
+===================================== */
+
+#notification-container {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(360px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.notification {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px 18px;
+    border: 1px solid var(--pc-border);
+    border-radius: 12px;
+    background: var(--pc-surface);
+    color: var(--pc-text);
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+    animation: notificationEnter 0.3s ease forwards;
+}
+
+.notification.success { border-left: 4px solid #10b981; }
+.notification.error { border-left: 4px solid #ef4444; }
+.notification.warning { border-left: 4px solid #f59e0b; }
+.notification.info { border-left: 4px solid #8b5cf6; }
+
+.notification-icon {
+    font-size: 1.1rem;
+    line-height: 1.5;
+}
+
+.notification-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.notification-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    margin-bottom: 3px;
+}
+
+.notification-message {
+    font-size: 0.8rem;
+    color: var(--pc-muted);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.notification-close {
+    border: none;
+    background: transparent;
+    color: var(--pc-muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+}
+
+.notification-close:hover {
+    color: var(--pc-text);
+}
+
+@keyframes notificationEnter {
+    from {
+        opacity: 0;
+        transform: translateX(25px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes notificationExit {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(25px);
+    }
+}
+
+.notification.removing {
+    animation: notificationExit 0.25s ease forwards;
+}
+
+@media (max-width: 600px) {
+    #notification-container {
+        top: 12px;
+        right: 12px;
+        width: calc(100vw - 24px);
+    }
+}
+

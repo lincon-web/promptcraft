@@ -11,18 +11,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, SecretStr
 
 load_dotenv()
-print("Groq key loaded:", bool(os.getenv("GROQ_API_KEY")))
-print("Groq model loaded:", bool(os.getenv("GROQ_MODEL")))
+
 
 app = FastAPI(title="PromptCraft API", version="2.0.0")
 
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://lincon-web.github.io",
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+    ],
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 
@@ -65,19 +68,19 @@ class AIRequest(BaseModel):
 
 
 class PromptRequest(AIRequest):
-    prompt: str
-    strategy: str
+    prompt: str = Field(min_length=1, max_length=10000)
+    strategy: Literal["zero-shot", "few-shot", "reasoning-guided"]
 
 
 class GenerateRequest(AIRequest):
-    improved_prompt: str
+    improved_prompt: str = Field(min_length=1, max_length=10000)
 
 
 class BestPromptRequest(AIRequest):
-    original: str
-    zero: str
-    few: str
-    reasoning: str
+    original: str = Field(min_length=1, max_length=10000)
+    zero: str = Field(min_length=1, max_length=10000)
+    few: str = Field(min_length=1, max_length=10000)
+    reasoning: str = Field(min_length=1, max_length=10000)
 
 class QuickOptimizeRequest(BaseModel):
     prompt: str = Field(
